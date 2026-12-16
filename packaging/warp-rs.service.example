@@ -1,0 +1,28 @@
+# /etc/systemd/system/warp-rs.service
+#
+# Install warp-rs under /usr/local/bin, create /etc/warp-rs/config.json with
+# `warp-rs register` (mode 0600), and adjust the interface and proxy address.
+# warp-rs does not add a default route or change system DNS; add application
+# routes separately if the TUN interface is used directly.
+[Unit]
+Description=warp-rs WARP MASQUE TUN and mixed HTTP/SOCKS5 proxy
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=/etc/warp-rs/config.json
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/warp-rs -c /etc/warp-rs/config.json run \
+  --interface warp0 \
+  --mixed 127.0.0.1:1080 \
+  --dns-tls 8.8.8.8:853 --dns-tls-name dns.google \
+  --stats-interval-secs 30
+Restart=on-failure
+RestartSec=2
+LimitNOFILE=65536
+UMask=0077
+KillSignal=SIGTERM
+TimeoutStopSec=10
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,57 @@
+[package]
+name = "warp-rs"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "MIT"
+description = "Linux WARP MASQUE client with an isolated TUN and mixed HTTP/SOCKS5 proxy"
+readme = "README.md"
+keywords = ["warp", "masque", "http3", "proxy", "tun"]
+categories = ["command-line-utilities", "network-programming"]
+
+[dependencies]
+anyhow = "1"
+async-trait = "0.1"
+aws-lc-rs = "1"
+base64 = "0.22"
+bytes = "1"
+clap = { version = "4.5", features = ["derive", "env"] }
+futures-util = "0.3"
+h3 = { version = "0.0.8", features = ["tracing"] }
+h3-quinn = { version = "0.0.10", features = ["datagram"] }
+hex = "0.4"
+hickory-proto = { version = "0.25", default-features = false, features = ["std"] }
+http = "1"
+http-body-util = "0.1"
+hyper = { version = "1", features = ["client", "server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+libc = "0.2"
+moka = { version = "0.12", features = ["future"] }
+pem = "3"
+quinn = { version = "0.11", default-features = false, features = ["runtime-tokio", "rustls-aws-lc-rs", "log"] }
+rcgen = { version = "0.14", default-features = false, features = ["pem", "crypto", "aws_lc_rs"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls-webpki-roots"] }
+rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs", "std", "logging", "tls12"] }
+rustls-pki-types = "1"
+socket2 = { version = "0.6", features = ["all"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "net", "io-util", "io-std", "macros", "time", "sync", "signal", "process", "fs"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["aws-lc-rs", "logging", "tls12"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+webpki-roots = "1"
+x509-parser = "0.18"
+
+[patch.crates-io]
+h3 = { path = "vendor/h3" }
+quinn-proto = { path = "vendor/quinn-proto" }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+debug = false
+incremental = false
