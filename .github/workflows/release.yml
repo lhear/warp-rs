@@ -1,0 +1,106 @@
+name: CI and release
+
+on:
+  push:
+    tags: ['v*.*.*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, arch: x64, cpu: x86_64}
+          - {os: ubuntu-24.04-arm, arch: arm64, cpu: aarch64}
+    runs-on: ${{ matrix.os }}
+    env:
+      TARGET: ${{ matrix.cpu }}-unknown-linux-gnu
+      MUSL: ${{ matrix.cpu }}-unknown-linux-musl
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Derive version from release tag
+        run: python3 ci/stamp-version.py
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ env.MUSL }}
+
+      - name: Install musl toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y musl-tools
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: linux-${{ matrix.arch }}
+
+      - name: Build glibc binary
+        run: |
+          cargo build --release --locked --target "$TARGET" --bin warp-rs
+          bin="target/$TARGET/release/warp-rs"
+          "$bin" --version
+
+      - name: Build static musl binary
+        run: |
+          cpu="${MUSL%%-*}"
+          upper_cpu="${cpu^^}"
+          env \
+            CC=musl-gcc \
+            "CC_${cpu}_unknown_linux_musl=musl-gcc" \
+            "CARGO_TARGET_${upper_cpu}_UNKNOWN_LINUX_MUSL_LINKER=musl-gcc" \
+            cargo build --release --locked --target "$MUSL" --bin warp-rs
+          bin="target/$MUSL/release/warp-rs"
+          if readelf -lW "$bin" | grep -q INTERP; then
+            echo "::error::$bin must be statically linked"
+            exit 1
+          fi
+          "$bin" --version
+
+      - name: Package glibc binary
+        run: |
+          python3 ci/package.py \
+            --platform "linux-${{ matrix.arch }}-gnu" \
+            --binary "target/$TARGET/release/warp-rs"
+
+      - name: Package musl binary
+        run: |
+          python3 ci/package.py \
+            --platform "linux-${{ matrix.arch }}-musl" \
+            --binary "target/$MUSL/release/warp-rs"
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: linux-${{ matrix.arch }}
+          path: dist/warp-rs-*.tar.gz
+          if-no-files-found: error
+
+  release:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: linux
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency:
+      group: release-${{ github.ref }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v7
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Publish complete release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: bash ci/release.sh release-assets

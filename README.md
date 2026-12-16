@@ -108,6 +108,31 @@ cargo build --release --locked
 `Cargo.lock` 已提交。仓库内的 `vendor/h3` 与 `vendor/quinn-proto` 是带最小补丁的上游源码，
 通过 `Cargo.toml` 的 `[patch.crates-io]` 使用。
 
+### 发布
+
+推送形如 `v0.2.0` 的 tag 会触发 GitHub Actions 自动编译、打包并发布 GitHub Release：
+
+```bash
+git tag v0.2.0
+git push origin v0.2.0
+```
+
+发布版本由 tag 决定（去掉前导 `v`）。工作流在构建前通过 `ci/stamp-version.py` 把版本写入
+`Cargo.toml` 与 `Cargo.lock`，只作用于 CI 工作区，无需为发版手动修改或提交仓库中的版本号；
+本地构建仍使用 `Cargo.toml` 中的开发版本。四个平台的 Release 附件
+`warp-rs-<version>-<platform>.tar.gz` 分别对应：
+
+| 平台标识 | 运行环境 |
+| --- | --- |
+| `linux-x64-gnu` | x86_64 Linux，glibc |
+| `linux-x64-musl` | x86_64 Linux，静态链接 musl |
+| `linux-arm64-gnu` | aarch64 Linux，glibc |
+| `linux-arm64-musl` | aarch64 Linux，静态链接 musl |
+
+压缩包内包含 `warp-rs` 可执行文件、`README.md`、`LICENSE` 与 `warp-rs.service.example`；
+Release 同时附带所有压缩包的 `SHA256SUMS`。标签含预发布后缀（如 `v0.2.0-rc.1`）时发布会标记为
+prerelease。构建也支持 Pull Request 和手动 `workflow_dispatch`，但只有 tag 推送才会发布。
+
 ## 使用
 
 ### 1. 注册 WARP 身份
