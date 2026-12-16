@@ -27,7 +27,6 @@ pub const POLICY_MARK: u32 = 0x5752_5001;
 const IFF_TUN: i16 = 0x0001;
 const IFF_NO_PI: i16 = 0x1000;
 const IFF_VNET_HDR: i16 = 0x4000;
-const TUNSETIFF: libc::c_ulong = 0x4004_54ca;
 const IFNAMSIZ: usize = 16;
 /// Size of Linux's default `struct virtio_net_hdr` when IFF_VNET_HDR is set.
 pub const VNET_HDR_LEN: usize = 10;
@@ -63,7 +62,7 @@ fn open_tun(requested_name: &str, vnet_header: bool) -> io::Result<(OwnedFd, Str
     request.0[IFNAMSIZ..IFNAMSIZ + 2].copy_from_slice(&flags);
 
     // SAFETY: TUNSETIFF expects a pointer to struct ifreq (40 bytes on Linux).
-    let rc = unsafe { libc::ioctl(fd.as_raw_fd(), TUNSETIFF, request.0.as_mut_ptr()) };
+    let rc = unsafe { libc::ioctl(fd.as_raw_fd(), libc::TUNSETIFF, request.0.as_mut_ptr()) };
     if rc < 0 {
         return Err(io::Error::last_os_error());
     }
