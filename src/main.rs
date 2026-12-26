@@ -122,7 +122,8 @@ struct RunArgs {
     /// EDNS Client Subnet in [IP or CIDR] form; IPv4 is always masked/sent as /24
     #[arg(long)]
     ecs: Option<String>,
-    /// Disable AAAA queries (IPv6 literal targets can still be dialed)
+    /// Disable AAAA queries, IPv6 preference and IPv6 domain resolution
+    /// (IPv6 literal targets can still be dialed)
     #[arg(long)]
     no_ipv6: bool,
     /// Wait for the destination TCP handshake before reporting CONNECT success

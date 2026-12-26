@@ -76,8 +76,8 @@ Linux 上的 Cloudflare WARP MASQUE（HTTP/3 CONNECT-IP）客户端，提供隔�
   支持 IPv4、IPv6、域名的请求与 IP 字面量回复；`FRAG != 0`、`RSV != 0` 和非法报文被丢弃。
   TCP 控制连接关闭后，关联和所有相关任务立即释放。
 - **普通 HTTP**：支持流式请求/响应体（不整包缓冲），清理逐跳头；非 CONNECT 的 `Upgrade` 返回 501。
-- **多地址建连**：解析结果交错排列 IPv4/IPv6 地址；连接按 RFC 8305 风格每 250 ms 启动下一候选，
-  避免对每个 A/AAAA 记录同时发 SYN。
+- **多地址建连**：未启用 `--no-ipv6` 时解析结果交错排列 IPv6/IPv4 地址，IPv6 优先；启用后只用 IPv4 解析结果。
+  连接按 RFC 8305 风格每 250 ms 启动下一候选，避免对每个 A/AAAA 记录同时发 SYN。
 - **中继**：CONNECT 默认使用 `splice(2)` 双向转发并传播半关闭；`--no-splice` 回退到 Tokio 缓冲复制。
 - **并发上限**：`--max-connections`（默认 4096）限制同时在册的代理连接，包括已升级的 CONNECT 隧道。
 
@@ -203,7 +203,7 @@ curl --socks5-hostname 127.0.0.1:1080 https://www.cloudflare.com/cdn-cgi/trace
 | `--dns-tls <ip[:port]>` | 必填（启用 mixed） | DoT 服务器 IP 字面量，默认端口 853 |
 | `--dns-tls-name <name>` | 必填（启用 mixed） | DoT TLS SNI 与证书校验名 |
 | `--ecs <ip[/prefix]>` | 不发送 | EDNS Client Subnet；IPv4 始终 `/24` |
-| `--no-ipv6` | 关闭 | 不使用 AAAA 查询；IPv6 字面量目标仍可连接 |
+| `--no-ipv6` | 关闭 | 不使用 AAAA 查询，不优先使用 IPv6 解析结果；IPv6 字面量目标仍可连接 |
 | `--no-fast-connect` | 关闭（即快速连接开） | 上游握手完成后才回复 CONNECT 成功 |
 | `--no-splice` | 关闭（即 splice 开） | 使用缓冲双向复制代替 splice |
 | `--congestion <bbr\|cubic>` | `bbr` | QUIC 拥塞控制算法 |

@@ -379,20 +379,22 @@ fn combine_families(
 ) -> Result<(Vec<IpAddr>, u32), DnsError> {
     match (v4, v6) {
         (Ok((a, ta)), Ok((b, tb))) => {
-            // RFC 8305-style interleaving: keep IPv4 preferred first, but put
-            // the best IPv6 candidate immediately after the best IPv4 one so
-            // Happy Eyeballs can fall back without exhausting all IPv4 SYNs.
+            // RFC 8305-style interleaving with IPv6 first. --no-ipv6 skips the
+            // AAAA query (v6 is Err here), so an IPv6 candidate is present only
+            // when the operator allows IPv6; the first connect attempt should
+            // use it, with the best IPv4 candidate staggered right behind as
+            // the fallback instead of exhausting all IPv6 SYNs first.
             let mut interleaved = Vec::with_capacity(a.len() + b.len());
-            let mut v4 = a.into_iter();
             let mut v6 = b.into_iter();
+            let mut v4 = a.into_iter();
             loop {
-                match (v4.next(), v6.next()) {
-                    (Some(ip4), Some(ip6)) => {
-                        push_unique(&mut interleaved, ip4);
+                match (v6.next(), v4.next()) {
+                    (Some(ip6), Some(ip4)) => {
                         push_unique(&mut interleaved, ip6);
+                        push_unique(&mut interleaved, ip4);
                     }
-                    (Some(ip4), None) => push_unique(&mut interleaved, ip4),
-                    (None, Some(ip6)) => push_unique(&mut interleaved, ip6),
+                    (Some(ip6), None) => push_unique(&mut interleaved, ip6),
+                    (None, Some(ip4)) => push_unique(&mut interleaved, ip4),
                     (None, None) => break,
                 }
             }
@@ -591,7 +593,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn ipv6_resolution_is_opt_in_and_merges_families() {
+    async fn ipv6_resolution_is_opt_in_and_preferred_when_available() {
         let transport = mock(MockMode::Static);
         let resolver = DnsResolver::new(transport.clone(), None, false, 32);
         let only_v4 = resolver.resolve("both.example").await.unwrap();
@@ -602,8 +604,8 @@ mod tests {
         let resolver = DnsResolver::new(transport.clone(), None, true, 32);
         let both = resolver.resolve("both.example").await.unwrap();
         assert_eq!(both.addresses.len(), 2);
-        assert!(both.addresses[0].is_ipv4());
-        assert!(both.addresses[1].is_ipv6());
+        assert!(both.addresses[0].is_ipv6());
+        assert!(both.addresses[1].is_ipv4());
         assert_eq!(transport.calls.load(Ordering::SeqCst), 2);
     }
 
@@ -618,14 +620,27 @@ mod tests {
     }
 
     #[test]
-    fn combined_families_are_interleaved_and_use_smallest_ttl() {
+    fn combined_families_interleave_ipv6_first_and_use_smallest_ttl() {
         let v4a = IpAddr::V4(Ipv4Addr::new(192, 0, 2, 1));
         let v4b = IpAddr::V4(Ipv4Addr::new(192, 0, 2, 2));
         let v6a: IpAddr = "2001:db8::1".parse().unwrap();
         let v6b: IpAddr = "2001:db8::2".parse().unwrap();
         let (out, ttl) =
             combine_families(Ok((vec![v4a, v4b], 300)), Ok((vec![v6a, v6b], 60))).unwrap();
-        assert_eq!(out, vec![v4a, v6a, v4b, v6b]);
+        assert_eq!(out, vec![v6a, v4a, v6b, v4b]);
+        assert_eq!(ttl, 60);
+    }
+
+    #[test]
+    fn combined_families_use_available_family_only() {
+        let v4 = IpAddr::V4(Ipv4Addr::new(192, 0, 2, 1));
+        let v6: IpAddr = "2001:db8::1".parse().unwrap();
+        let no_records = || DnsError::NoRecords("example.".into());
+        let (out, ttl) = combine_families(Ok((vec![v4], 300)), Err(no_records())).unwrap();
+        assert_eq!(out, vec![v4]);
+        assert_eq!(ttl, 300);
+        let (out, ttl) = combine_families(Err(no_records()), Ok((vec![v6], 60))).unwrap();
+        assert_eq!(out, vec![v6]);
         assert_eq!(ttl, 60);
     }
 }
